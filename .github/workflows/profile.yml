@@ -1,0 +1,41 @@
+name: Profile checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  profile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Validate profile text and artwork
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from struct import unpack
+
+          text = Path("profile/README.md").read_text(encoding="utf-8")
+          if "https://raw.githubusercontent.com/PDZ-SQUAD/.github/main/assets/banner.png" not in text:
+              raise SystemExit("The public profile must reference its banner")
+          if len(text.strip().splitlines()) < 2 or ".github-private" in text:
+              raise SystemExit("Check the public text and remove any private profile references")
+          for name in ("banner", "avatar"):
+              data = Path(f"assets/{name}.png").read_bytes()
+              if not data.startswith(b"\x89PNG\r\n\x1a\n") or data[-8:-4] != b"IEND":
+                  raise SystemExit(f"Invalid or incomplete PNG: {name}")
+              width, height = unpack(">II", data[16:24])
+              if not width or not height or (width != height if name == "avatar" else width <= height):
+                  raise SystemExit(f"Unexpected {name} dimensions: {width} x {height}")
+              print(f"{name}: {width} x {height}")
+          PY
+
